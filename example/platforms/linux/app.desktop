@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=file_manager_example
+Icon=file_manager_example
+Exec=file_manager_example
+Terminal=false
+Categories=Utility;

@@ -1,0 +1,4 @@
+{
+  "pages": ["pages/index/index"],
+  "window": {"navigationBarTitleText": "file_manager_example"}
+}
