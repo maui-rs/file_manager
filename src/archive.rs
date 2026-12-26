@@ -262,11 +262,13 @@ impl Workspace {
         let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
         let dir = self.resolve(parent, true).await?;
         if dir.remote() {
-            dir.invoke(
-                "install",
-                json!({"name":name,"overwrite":overwrite,"data":BASE64.encode(bytes)}),
-            )
-            .await?;
+            dir.manager
+                .host
+                .transfer(
+                    json!({"op":"install","path":dir.entry.path,"name":name,"overwrite":overwrite}),
+                    bytes,
+                )
+                .await?;
             Ok(())
         } else {
             dir.child(name, false, false)

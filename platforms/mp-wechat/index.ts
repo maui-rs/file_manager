@@ -4,7 +4,6 @@ type Request = {
   path: string;
   destination: string;
   name: string;
-  data: string;
   directory: boolean;
   create: boolean;
   offset: number;
@@ -16,7 +15,8 @@ type Request = {
 type Entry = { path: string; name: string; size?: number; directory: boolean };
 export async function invoke(
   r: Request,
-): Promise<Entry[] | Entry | string | null> {
+  bytes?: ArrayBuffer,
+): Promise<Entry[] | Entry | ArrayBuffer | null> {
   const fs = wx.getFileSystemManager();
   function info(path: string): Entry {
     const stat = fs.statSync(path) as { size: number; isDirectory(): boolean };
@@ -68,14 +68,13 @@ export async function invoke(
       return null;
     case "read": {
       const size = info(r.path).size || 0;
-      if (r.offset >= size) return "";
-      const chunk = fs.readFileSync(
+      if (r.offset >= size || !r.count) return new ArrayBuffer(0);
+      return fs.readFileSync(
         r.path,
         undefined,
         r.offset,
         Math.min(size - r.offset, r.count),
       ) as ArrayBuffer;
-      return wx.arrayBufferToBase64(chunk);
     }
     case "stat":
       return info(r.path);
@@ -95,9 +94,17 @@ export async function invoke(
     case "install":
     case "write": {
       const path = r.op === "install" ? r.path + "/" + r.name : r.path;
-      if (!r.overwrite && fs.readdirSync(r.path).includes(r.name))
-        throw Error("File exists");
-      fs.writeFileSync(path, wx.base64ToArrayBuffer(r.data));
+      if (!bytes) throw Error("Missing file data");
+      if (!r.overwrite) {
+        let exists = true;
+        try {
+          fs.accessSync(path);
+        } catch {
+          exists = false;
+        }
+        if (exists) throw Error("File exists");
+      }
+      fs.writeFileSync(path, bytes);
       return null;
     }
     case "release":

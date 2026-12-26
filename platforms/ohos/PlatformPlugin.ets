@@ -4,7 +4,6 @@ import fs from '@ohos.file.fs'
 import fileUri from '@ohos.file.fileuri'
 import picker from '@ohos.file.picker'
 import fileShare from '@ohos.fileshare'
-import { util } from '@kit.ArkTS'
 
 interface Group { extensions: string[] }
 interface StorageCapabilities {
@@ -26,7 +25,6 @@ interface Request {
   bookmark: string
   offset: number
   count: number
-  data: string
 }
 interface Entry {
   path: string
@@ -150,17 +148,16 @@ export async function invoke(method: string, args: Object[], context: common.UIA
   if (r.op === 'stat') return await entry(r.path, false, false, false)
   if (r.op === 'read' || r.op === 'write') {
     const file = await fs.open(r.path, r.op === 'read' ? fs.OpenMode.READ_ONLY : fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC)
-    const codec = new util.Base64Helper()
     try {
       if (r.op === 'read') {
         const buffer = new ArrayBuffer(r.count)
         const len = await fs.read(file.fd, buffer, { offset: r.offset, length: r.count })
-        return codec.encodeToStringSync(new Uint8Array(buffer, 0, len))
+        return buffer.slice(0,len)
       }
-      const data = codec.decodeSync(r.data)
+      const data = new Uint8Array(args[1] as ArrayBuffer)
       let pos = 0
       while (pos < data.byteLength) {
-        const n = await fs.write(file.fd, data.buffer.slice(pos), { offset: pos })
+        const n = await fs.write(file.fd, data.buffer.slice(pos, Math.min(data.byteLength, pos + 262144)), { offset: pos })
         if (n <= 0) throw new Error('Short write')
         pos += n
       }

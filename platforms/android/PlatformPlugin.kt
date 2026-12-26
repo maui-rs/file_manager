@@ -11,7 +11,9 @@ import rs.maui.generated.MauiPluginHost
 object PlatformPlugin {
     fun attach() {
         MauiPluginHost.register("file_manager") { activity, _, args, finish ->
-            invoke(activity, args.getJSONObject(0), finish)
+            val request = args.getJSONObject(0)
+            if (args.length() > 1) request.put("buffer", args.get(1))
+            invoke(activity, request, finish)
         }
     }
 
@@ -97,7 +99,7 @@ object PlatformPlugin {
                         }
                         done(entries, null)
                     } catch (e: Exception) {
-                        done(null, e.toString())
+                        done(null, MauiPluginHost.failure(e))
                     }
                 }
             }
@@ -123,7 +125,7 @@ object PlatformPlugin {
                         }
                     }
                 } catch (e: Exception) {
-                    done(null, e.toString())
+                    done(null, MauiPluginHost.failure(e))
                 }
             }
             return
@@ -162,7 +164,7 @@ object PlatformPlugin {
             try {
                 done(operation(resolver, doc(uri), op, r), null)
             } catch (e: Exception) {
-                done(null, e.toString())
+                done(null, MauiPluginHost.failure(e))
             }
         }
     }
@@ -259,18 +261,21 @@ object PlatformPlugin {
                     var offset = r.getLong("offset")
                     while (offset > 0) {
                         val n = stream.skip(offset)
-                        if (n > 0) offset -= n else if (stream.read() < 0) return "" else offset--
+                        if (n > 0) offset -= n else if (stream.read() < 0) return byteArrayOf() else offset--
                     }
                     val b = ByteArray(r.getInt("count"))
                     val n = stream.read(b)
-                    if (n < 0) ""
-                    else android.util.Base64.encodeToString(b, 0, n, android.util.Base64.NO_WRAP)
+                    if (n <= 0) byteArrayOf() else b.copyOf(n)
                 }
             "write" -> {
                 res.openOutputStream(u, "wt")!!.use {
-                    it.write(
-                        android.util.Base64.decode(r.getString("data"), android.util.Base64.DEFAULT)
-                    )
+                    val data = r.get("buffer") as ByteArray
+                    var offset = 0
+                    while (offset < data.size) {
+                        val count = minOf(256 * 1024, data.size - offset)
+                        it.write(data, offset, count)
+                        offset += count
+                    }
                 }
                 null
             }

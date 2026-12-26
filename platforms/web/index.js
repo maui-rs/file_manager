@@ -35,16 +35,7 @@ async function source(path) {
   }
   return node;
 }
-function bytes(data) {
-  return Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-}
-function b64(data) {
-  let raw = "";
-  for (let i = 0; i < data.length; i += 8192)
-    raw += String.fromCharCode(...data.subarray(i, i + 8192));
-  return btoa(raw);
-}
-async function run(r) {
+async function run(r, data) {
   switch (r.op) {
     case "capabilities":
       return { pickDirectory: typeof window.showDirectoryPicker === "function" };
@@ -95,7 +86,7 @@ async function run(r) {
       if (r.path.startsWith("download://")) {
         const a = document.createElement("a");
         a.download = decodeURIComponent(r.path.slice(11));
-        a.href = URL.createObjectURL(new Blob([bytes(r.data)]));
+        a.href = URL.createObjectURL(new Blob([data]));
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 30000);
         return null;
@@ -117,13 +108,15 @@ async function run(r) {
     return null;
   }
   if (r.op === "write") {
-    const sink = await raw.createWritable();
+    const sink = (await raw.createWritable()).getWriter();
     try {
-      await sink.write(bytes(r.data));
+      await sink.write(data);
       await sink.close();
     } catch (error) {
       await sink.abort().catch(() => {});
       throw error;
+    } finally {
+      sink.releaseLock();
     }
     return null;
   }
@@ -138,11 +131,7 @@ async function run(r) {
       file.lastModified,
     );
   if (r.op === "read")
-    return b64(
-      new Uint8Array(
-        await file.slice(r.offset, r.offset + r.count).arrayBuffer(),
-      ),
-    );
+    return new Uint8Array(await file.slice(r.offset, r.offset + r.count).arrayBuffer());
   if (r.op === "list" || r.op === "child") {
     const child = (handle) => {
       const id = r.path + "/" + handle.name;
@@ -165,13 +154,15 @@ async function run(r) {
       }
     }
     const dest = await raw.getFileHandle(r.name, { create: true });
-    const sink = await dest.createWritable();
+    const sink = (await dest.createWritable()).getWriter();
     try {
-      await sink.write(bytes(r.data));
+      await sink.write(data);
       await sink.close();
     } catch (e) {
       await sink.abort();
       throw e;
+    } finally {
+      sink.releaseLock();
     }
     return null;
   }
@@ -179,4 +170,9 @@ async function run(r) {
 }
 export async function invoke(input) {
   return JSON.stringify(await run(JSON.parse(input)));
+}
+export async function transfer(input, data) {
+  const request = JSON.parse(input);
+  if (!(data instanceof Uint8Array)) throw TypeError("Expected a byte buffer");
+  return (await run(request, data)) ?? new Uint8Array();
 }

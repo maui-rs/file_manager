@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fromBlob, invoke } from "../platforms/web/index.js";
+import { fromBlob, invoke, transfer } from "../platforms/web/index.js";
 const call = async (op, path, extra) =>
   JSON.parse(await invoke(JSON.stringify({op, path, ...extra})));
 globalThis.window = globalThis;
@@ -25,7 +25,11 @@ test("stream a Blob to a picked child and release descendants with their parent"
   const [child] = await call("list", root.path);
   const blob = JSON.parse(fromBlob(new Blob(["a".repeat(262144), "done"])));
   await call("copy",blob.path,{destination:child.path});
-  assert.equal(atob(await call("read",child.path,{offset:262144,count:4})),"done");
+  const read = (offset, count) => transfer(JSON.stringify({op:"read",path:child.path,offset,count}),new Uint8Array());
+  assert.equal(new TextDecoder().decode(await read(262144,4)), "done");
+  const binary = new Uint8Array([0, 128, 255, 0]);
+  await transfer(JSON.stringify({op:"write",path:child.path}), binary);
+  assert.deepEqual(await read(262148,4),binary);
   await call("release",root.path);
   await assert.rejects(call("stat",child.path), /released/);
   await call("release",blob.path);

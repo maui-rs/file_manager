@@ -14,7 +14,6 @@ pub use browser::Browser;
 mod desktop;
 
 use anyhow::{Context, Result, ensure};
-use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use maui_plugin::Services;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -299,7 +298,7 @@ impl Resource {
     async fn invoke(&self, op: &str, mut args: Value) -> Result<Value> {
         args["op"] = op.into();
         args["path"] = self.entry.path.clone().into();
-        self.manager.host.call(args).await
+        Ok(self.manager.host.call(args).await?)
     }
     pub async fn metadata(&self) -> Result<Entry> {
         if self.data.is_some() {
@@ -348,12 +347,25 @@ impl Resource {
             })
             .await;
         }
-        let v = self
-            .invoke("read", json!({"offset":offset,"count":count}))
-            .await?;
-        let bytes = BASE64.decode(v.as_str().context("expected file data")?)?;
-        ensure!(bytes.len() <= count, "invalid provider range");
-        Ok(bytes)
+        let mut data = Vec::new();
+        while data.len() < count {
+            let chunk = (count - data.len()).min(256 * 1024);
+            let (_, part) = self
+                .manager
+                .host
+                .transfer(
+                    json!({"op":"read","path":self.entry.path,
+                    "offset":offset+data.len() as u64,"count":chunk}),
+                    &[],
+                )
+                .await?;
+            ensure!(part.len() <= chunk, "invalid provider range");
+            if part.is_empty() {
+                break;
+            }
+            data.extend_from_slice(&part);
+        }
+        Ok(data)
     }
     pub fn reader(&self, start: u64, end: Option<u64>) -> Result<Reader> {
         ensure!(end.is_none_or(|n| n >= start), "invalid byte range");
@@ -451,11 +463,13 @@ impl Resource {
             })
             .await;
         }
-        self.invoke(
-            "write",
-            json!({"data":BASE64.encode(data),"overwrite":overwrite}),
-        )
-        .await?;
+        self.manager
+            .host
+            .transfer(
+                json!({"op":"write","path":self.entry.path,"overwrite":overwrite}),
+                data,
+            )
+            .await?;
         Ok(())
     }
     pub async fn list(&self) -> Result<Vec<Resource>> {
@@ -651,6 +665,42 @@ pub mod cloud;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod transfer_tests {
     use super::*;
+
+    #[test]
+    fn remote_files_use_bounded_binary_reads_and_unencoded_writes() {
+        use maui_plugin::host::testing::MockHost;
+        let host = Rc::new(MockHost::default());
+        let mut services = host.services();
+        services.register_plugin("file_manager", register).unwrap();
+        let files = services.get::<FileManager>().unwrap();
+        let file = files.path("content://example/file");
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        let size = 256 * 1024;
+        let mut read = Box::pin(file.read_range(8, size + 3));
+        for (offset, n) in [(8, size), (8 + size, 3)] {
+            assert!(read.as_mut().poll(&mut cx).is_pending());
+            let request = host.next().unwrap();
+            assert_eq!(request.args[0]["op"], "read");
+            assert_eq!(request.args[0]["offset"], offset);
+            assert_eq!(request.args[0]["count"], n);
+            assert!(request.take_bytes().unwrap().is_empty());
+            assert!(request.reply_bytes(vec![255; n]));
+        }
+        assert!(
+            matches!(read.as_mut().poll(&mut cx),std::task::Poll::Ready(Ok(data)) if data==vec![255;size+3])
+        );
+        let mut write = Box::pin(file.write(&[0, 255, 4]));
+        assert!(write.as_mut().poll(&mut cx).is_pending());
+        let request = host.next().unwrap();
+        assert_eq!(request.args[0]["op"], "write");
+        assert!(request.args[0].get("data").is_none());
+        assert_eq!(request.take_bytes().unwrap(), [0, 255, 4]);
+        assert!(request.reply(Ok(Value::Null)));
+        assert!(matches!(
+            write.as_mut().poll(&mut cx),
+            std::task::Poll::Ready(Ok(()))
+        ));
+    }
 
     #[test]
     fn save_to_replaces_only_after_all_chunks_arrive() {

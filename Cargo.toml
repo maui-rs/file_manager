@@ -1,6 +1,6 @@
 [package]
 name = "file_manager"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 rust-version = "1.97"
 description = "File and directory pickers, workspaces and selective ZIP transfers for MAUI"
@@ -16,13 +16,12 @@ org = "rs.maui"
 [package.metadata.maui.plugin]
 
 [dependencies]
-maui_plugin = { version = ">=0.9.14", features = ["host"] }
+maui_plugin = { version = ">=0.9.15", features = ["host"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1"
 zip = { version = "6", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-base64 = "0.22"
-maui = { version = ">=0.9.14", default-features = false, features = ["plugins"], optional = true }
+maui = { version = ">=0.9.15", default-features = false, features = ["plugins"], optional = true }
 
 [features]
 default = ["ui"]
@@ -42,9 +41,11 @@ wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 
 [dev-dependencies]
+maui_plugin = { version = ">=0.9.15", features = ["test-support"] }
 futures-lite = "2"
 
 [workspace]
 
 [build-dependencies]
+maui_plugin = { version = ">=0.9.15", features = ["swiftpm"] }
 cc = "1"
