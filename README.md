@@ -2,7 +2,7 @@
 
 English · [简体中文](https://github.com/maui-rs/file_manager/blob/main/README-ZH.md)
 
-Pick files and folders, stream provider-backed content and transfer workspace files with ZIP archives in [MAUI](https://maui.rs).
+Pick files and folders, stream provider-backed content and transfer workspace files with ZIP archives.
 
 ## Getting started
 

@@ -1,3 +1,9 @@
+## 1.0.1
+
+- Transfer file bytes directly and read large files in chunks on Android, HarmonyOS, the web and WeChat Mini Programs.
+- Check the destination file before overwriting it in WeChat Mini Programs.
+- Ignore late picker results after cancellation or app shutdown.
+
 ## 1.0.0
 
 - Added file and directory pickers, range reads and saved access grants.

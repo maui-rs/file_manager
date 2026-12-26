@@ -2,7 +2,7 @@
 
 [English](https://github.com/maui-rs/file_manager/blob/main/README.md) · 简体中文
 
-在 [MAUI](https://maui.rs) 中选择文件和目录、分段读取文件，通过 ZIP 导入或导出工作区。
+选择文件和目录、分段读取文件，通过 ZIP 导入或导出工作区。
 
 ## 开始使用
 
